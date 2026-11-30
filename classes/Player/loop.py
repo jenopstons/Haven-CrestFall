@@ -41,6 +41,7 @@ if self.damageFilterId is not None and self.damageFlashTimer <= 0:
 
 # === Y: gravity + move ===
 _step_climbing(self)
+_start_one_way_drop(self)
 previousFeet = _feet(self)
 if self.climbing:
     pass
@@ -58,6 +59,7 @@ self.y += self.dy
 wasOnGround = self.onGround
 self.onGround = False
 self.climbableBelow = None
+self.oneWayBelow = None
 self.hitbox.x = self.x
 self.hitbox.y = self.y + self.hitboxOffsetY
 solids = _solids_touching(self.hitbox)
@@ -100,8 +102,12 @@ if best is not None:
             self.dy = -(abs(getattr(best[3], 'dy', 0)) + 2)
     else:
         self.dy = 0
+# A one-way top crossed this frame wins over a lower floor or ladder top.
 if best is None or not best[2]:
     _land_on_climbable_top(self, previousFeet)
+if best is None or best[2]:
+    _land_on_one_way(self, previousFeet)
+_end_one_way_drop(self)
 if self.climbing and self.onGround and self.dy <= 0:
     self.climbing = False
 
@@ -109,7 +115,7 @@ if self.onGround and not wasOnGround:
     self.sqX = self.landingSquashX
     self.sqY = self.landingSquashY
 
-if self.onGround and _stands_on_safe_ground(self, solids):
+if self.onGround and _stands_on_safe_ground(self, solids + _one_ways_at_feet(self)):
     self.safeGround = (self.x, self.y)
 
 # === Fall off the map ===

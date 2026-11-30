@@ -8,6 +8,8 @@ def _requirement_met(requires):
 
 
 def _ability_active(name):
+    if _cheat_on(name):
+        return True
     ability = ABILITIES_CONFIG[name]
     return ability['enabled'] == 1 and _requirement_met(ability['requires']) and _unlocked(name)
 

@@ -1,4 +1,4 @@
-# Pickups, keys, barriers, switches, hazards, decor, signs - content a room
+# Pickups, keys, barriers, switches, hazards, scenery, signs - content a room
 # script calls directly. _open_barrier is barrier-internal, used by
 # Barrier's own loop. _requires_met/_validate_requires are the one shared
 # global-gate primitive behind add_barrier/add_exit's `requires` and a
@@ -35,7 +35,7 @@ def _validate_requires(requires, what):
 
 
 def _clear_duplicate_tile(x, y, sprite, exclude=None):
-    # Removes any Platform/Decor at this exact position using this exact
+    # Removes any Platform/Scenery at this exact position using this exact
     # sprite - the map's own grid content sometimes draws the same art a
     # real object supplies itself. `exclude` is the object just created,
     # which can carry that same position/sprite and must never match itself.
@@ -45,7 +45,11 @@ def _clear_duplicate_tile(x, y, sprite, exclude=None):
         if obj is exclude or obj._destroyed or not _tile_identities_overlap(getattr(obj, 'tileSprite', None), sprite):
             continue
         if obj.x == x and obj.y == y:
-            destroy(obj)
+            # A piece of another placement (a barrier's part) isn't registered, so it goes on its own.
+            if getattr(obj, '_visitToken', None) is None:
+                destroy(obj)
+            else:
+                destroy_object(obj)
 
 
 def _open_barrier(barrier):
@@ -113,19 +117,19 @@ def _build_collectible(x, y, type, sets_global):
     return c
 
 
-def add_decor(*, at, type=None, id=None):
-    # Decor has no collision tag or gameplay state - map art, not a
+def add_scenery(*, at, type=None, id=None):
+    # Scenery has no collision tag or gameplay state - map art, not a
     # Platform masquerading as art. Never remembered.
     x, y = _resolve_at(at)
     _reserve_id(id)
-    cfg = _require_type(DECOR_TYPES, type, 'add_decor')
-    d = Decor()
+    cfg = _require_type(SCENERY_TYPES, type, 'add_scenery')
+    d = Scenery()
     _apply_pose(d, _load_pose(cfg['sprite']))
     d.scaleX = getattr(d, 'artFacing', 1)
     d.tileSprite = _tile_identity(cfg['sprite'])
     d.x = x
     d.y = y
-    _register_instance('decor', type, d, id=id)
+    _register_instance('scenery', type, d, id=id)
     return d
 
 

@@ -4,7 +4,7 @@ self.spawnY = 0
 self.patrolRange = ENEMY_DEFAULTS['patrolRange']
 self.speed = 2 / 3 * UNIT
 self.dir = 1
-self.z = 3
+self.z = 9
 self.sensor = EnemySensor()
 self.hitbox = EnemyHitbox()
 self.hitbox.owner = self
@@ -45,6 +45,7 @@ self.fallsOut = 0
 self.home = (0, 0)
 self.loopScript = None
 self.isBoss = False
+self.asleep = False
 self.beatenSetsGlobal = None
 # Sprite, health, and behavior-specific tuning are set by add_enemy
 # right after construction, once the enemy's type is known.

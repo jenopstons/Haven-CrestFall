@@ -1,5 +1,6 @@
 game.frame += 1
 _update_sound_fades()
+_step_cheat_codes()
 # skipDialog closes any open dialog at once, skipping a conversation's
 # remaining lines.
 if _control_was_pressed('skipDialog') and getattr(game, 'dialogBox', None) is not None:

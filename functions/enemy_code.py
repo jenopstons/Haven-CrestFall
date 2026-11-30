@@ -45,7 +45,7 @@ def _studio_enemy_loop_0(self):
             # Most shots level out at the player's middle (jump them); every third at head height (stay down).
             high = self.shots % 3 == 0
             enemy_shoot(self, level_y=self.y + gap[1] + (14 if high else 0))
-            self.timer = 45 if self.angry else 75
+            self.timer = 75 #45 if self.angry else 
             if self.shots >= (4 if self.angry else 6):
                 self.shots = 0
                 self.state = 'climb'

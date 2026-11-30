@@ -3,7 +3,7 @@
 
 
 def _melee_on():
-    return COMBAT_CONFIG['melee'] == 1
+    return COMBAT_CONFIG['melee'] == 1 or _cheat_on('melee')
 
 
 def _hit_stopped():
@@ -25,9 +25,9 @@ def _swing_frames():
 def _attack_direction(player):
     if not _unlocked('upDown'):
         return 'side'
-    if COMBAT_CONFIG['upAttack'] == 1 and _control_is_pressed('aimUp'):
+    if (COMBAT_CONFIG['upAttack'] == 1 or _cheat_on('upDown')) and _control_is_pressed('aimUp'):
         return 'up'
-    if COMBAT_CONFIG['downAttack'] == 1 and not player.onGround and _control_is_pressed('aimDown'):
+    if (COMBAT_CONFIG['downAttack'] == 1 or _cheat_on('upDown')) and not player.onGround and _control_is_pressed('aimDown'):
         return 'down'
     return 'side'
 
@@ -220,12 +220,17 @@ def _recharge_ammo(player):
         player.ammoTimer = 0
 
 
+def _shoot_pressed():
+    # With no melee attack, the attack keys shoot too.
+    return _control_is_pressed('shoot') or (not _melee_on() and _control_is_pressed('attack'))
+
+
 def _step_shooting(player):
     _recharge_ammo(player)
     if player.shootCooldown > 0:
         player.shootCooldown -= 1
         return
-    if player.projectile is None or not _unlocked('shoot') or not _control_is_pressed('shoot') or not _can_shoot(player):
+    if player.projectile is None or not _unlocked('shoot') or not _shoot_pressed() or not _can_shoot(player):
         return
     _spend_shot(player)
     _fire_projectile(player, player.projectile, player.facing, True)
@@ -344,7 +349,7 @@ UNLOCKABLES = ('melee', 'upDown', 'shoot', 'dash', 'airJump', 'wallJump')
 
 def _unlocked(name):
     # An ability that comes from a pickup is locked until collected; unlocks survive death.
-    return COMBAT_CONFIG[name + 'FromPickup'] != 1 or name in getattr(game, 'unlocked', [])
+    return COMBAT_CONFIG[name + 'FromPickup'] != 1 or name in getattr(game, 'unlocked', []) or _cheat_on(name)
 
 
 def _max_health():

@@ -8,7 +8,7 @@
 _ROOM_FIELDS = {
     'layers', 'legend', 'tile_size', 'locations', 'background', 'objects',
     'origin', 'bounds', 'camera', 'boundary', 'fall_margin',
-    'layer_names', 'layer_opacity', 'preserve_z_order',
+    'layer_names', 'layer_opacity', 'preserve_z_order', 'baked', 'edge_exits',
 }
 
 def _is_script_room(name):
@@ -150,13 +150,26 @@ def _normalize_room(level_data):
     if tile_size is not None and (isinstance(tile_size, bool) or not _finite_number(tile_size) or tile_size <= 0):
         raise ValueError("Map option 'tile_size' must be a positive number.")
 
+    baked = level_data.get('baked')
+    if baked is not None:
+        if not has_grid:
+            raise ValueError("Map option 'baked' needs a nonempty grid.")
+        if not isinstance(baked, dict) or set(baked.keys()) != {'images', 'solids'}:
+            raise ValueError("Map option 'baked' needs exactly 'images' and 'solids'.")
+        if not isinstance(baked['images'], (list, tuple)) or not isinstance(baked['solids'], (list, tuple)):
+            raise ValueError("Map option 'baked' images and solids must be lists.")
+        if any(not isinstance(entry, (list, tuple)) or len(entry) != 7 for entry in baked['images']):
+            raise ValueError("Map option 'baked' images are (file, layer, row, col, rows, cols, ground).")
+        if any(not isinstance(entry, (list, tuple)) or len(entry) != 4 for entry in baked['solids']):
+            raise ValueError("Map option 'baked' solids are (row, col, rows, cols).")
+
     return {
         'layers': layers, 'legend': legend, 'tile_size': tile_size,
         'locations': locations, 'background': background, 'objects': objects,
         'origin': origin, 'bounds': bounds, 'camera': camera, 'boundary': boundary,
         'fall_margin': fall_margin, 'layer_names': layer_names,
         'layer_opacity': layer_opacity, 'preserve_z_order': preserve_z_order,
-        'has_grid': has_grid,
+        'has_grid': has_grid, 'baked': baked, 'edge_exits': _edge_exits(level_data.get('edge_exits', []), has_grid),
     }
 
 def _parse_layers(layers, legend):
@@ -177,6 +190,7 @@ def _parse_layers(layers, legend):
 
     terrain_cells = []
     entity_cells = []
+    facings = {}
     for layer_idx, layer in enumerate(layers):
         for row_idx, row_str in enumerate(layer):
             for col_idx, token in enumerate(row_str):
@@ -187,13 +201,47 @@ def _parse_layers(layers, legend):
                 entry = legend[token]
                 if entry is None:
                     continue
-                category, type_name = entry
+                if token not in facings:
+                    facings[token] = _legend_facing(token, entry)
+                facing = facings[token]
+                category, type_name = entry[0], entry[1]
                 cell_pos = (row_idx, col_idx)
                 if category == 'platform':
-                    terrain_cells.append((cell_pos, type_name, layer_idx))
+                    terrain_cells.append((cell_pos, type_name, layer_idx, facing))
                 else:
-                    entity_cells.append((cell_pos, category, type_name, layer_idx))
+                    entity_cells.append((cell_pos, category, type_name, layer_idx, facing))
     return rows, cols, terrain_cells, entity_cells
+
+def _legend_facing(token, entry):
+    # facing: {'flip': True for flipped sideways, 'turn': 90, 180 or 270 degrees clockwise}.
+    if not isinstance(entry, (tuple, list)) or len(entry) not in (2, 3):
+        raise ValueError(f"Legend token {token!r} needs (category, type) or (category, type, facing).")
+    if len(entry) == 2:
+        return None
+    category, facing = entry[0], entry[2]
+    if category not in ('platform', 'scenery'):
+        raise ValueError(f"Legend token {token!r}: only platform and scenery tiles can be flipped or turned.")
+    if not isinstance(facing, dict) or any(key not in ('flip', 'turn') for key in facing):
+        raise ValueError(f"Legend token {token!r}: facing needs a dictionary with 'flip' and/or 'turn'.")
+    flip = facing.get('flip', False)
+    turn = facing.get('turn', 0)
+    if not isinstance(flip, bool):
+        raise ValueError(f"Legend token {token!r}: 'flip' must be True or False.")
+    if not isinstance(turn, int) or isinstance(turn, bool) or turn not in (0, 90, 180, 270):
+        raise ValueError(f"Legend token {token!r}: 'turn' must be 0, 90, 180 or 270.")
+    return {'flip': flip, 'turn': turn} if flip or turn else None
+
+def _apply_facing(obj, facing):
+    # Flip first, then turn clockwise; a half turn is a flip both ways, and angle turns anticlockwise.
+    if facing is None:
+        return
+    half = facing['turn'] in (180, 270)
+    if facing['flip'] != half:
+        obj.scaleX = -obj.scaleX
+    if half:
+        obj.scaleY = -obj.scaleY
+    if facing['turn'] in (90, 270):
+        obj.angle = -90
 
 def _cell_center(row, col, rows):
     # Row 0 is the top. A cell's centre is its world position, matching
@@ -229,6 +277,29 @@ def _require_valid_location(from_room, to_room, location):
             "not declared in that room's 'locations'."
         )
 
+_EDGE_EXIT_KEYS = {'side', 'first', 'last', 'destination', 'requires', 'fail_text', 'success_text'}
+
+
+def _edge_exits(edge_exits, has_grid):
+    # Spans are checked against the grid when the room is built.
+    if not isinstance(edge_exits, list):
+        raise ValueError("Map option 'edge_exits' must be a list.")
+    if edge_exits and not has_grid:
+        raise ValueError("Map option 'edge_exits' needs a nonempty grid.")
+    for spec in edge_exits:
+        if not isinstance(spec, dict) or not set(spec.keys()) <= _EDGE_EXIT_KEYS:
+            raise ValueError(f"Each edge exit takes only {sorted(_EDGE_EXIT_KEYS)}.")
+        if spec.get('side') not in ('left', 'right', 'top', 'bottom'):
+            raise ValueError("An edge exit's side must be 'left', 'right', 'top' or 'bottom'.")
+        first, last = spec.get('first'), spec.get('last')
+        if not isinstance(first, int) or not isinstance(last, int) or isinstance(first, bool) or isinstance(last, bool) or first < 0 or last < first:
+            raise ValueError("An edge exit needs whole numbers first <= last.")
+        for key in ('fail_text', 'success_text'):
+            if spec.get(key) is not None and not isinstance(spec.get(key), str):
+                raise ValueError(f"An edge exit's {key} must be a string or None.")
+    return edge_exits
+
+
 def _exit_destination(destination):
     # An exit's destination: None ends the game, a room name is a script
     # room, and (room, location) is a map room.
@@ -249,6 +320,10 @@ def _validate_static_exit_destinations():
         for spec in normalized['objects']:
             if not isinstance(spec, dict) or spec.get('category') != 'exit':
                 continue
+            to_room, to_location = _exit_destination(spec.get('destination'))
+            if to_room is not None:
+                _require_destination(room, to_room, to_location)
+        for spec in normalized['edge_exits']:
             to_room, to_location = _exit_destination(spec.get('destination'))
             if to_room is not None:
                 _require_destination(room, to_room, to_location)

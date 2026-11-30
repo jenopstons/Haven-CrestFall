@@ -157,16 +157,25 @@ ROOM_MUSIC = {
     "Maze": None,
     "Turret1": None,
     "HoodedOneFight": None,
-    "Ending": None,
     "tower": None,
     "towerLore": None,
     "Controls": None,
+    "AfterTower": None,
+    "Room_20": None,
+    "SpikeBounceEaster": None,
+    "Room_22": None,
+    "WallBounceUnlock": None,
+    "Room_24": None,
+    "Chimney": None,
+    "Ending": None,
+    "Room_26": None,
+    "Room_27": None,
 }
 GAME_MUSIC = {
     "file": "DecayingWill.mp3",
-    "volume": 0.35,
+    "volume": 1,
 }
-SCRIPT_ROOMS = ["A_title_screen", "Ending", "Controls"]
+SCRIPT_ROOMS = ["A_title_screen", "Controls", "Ending"]
 
 # Game content - choose the types used by the map and room scripts.
 COLLECTIBLE_TYPES = {
@@ -176,6 +185,7 @@ COLLECTIBLE_TYPES = {
     "placeholder_enemy_drop": {"sprite": {"pose": ("default-ui-heart-frames.png", 0), "facing": 1}, "fullSprite": {"pose": ("default-ui-heart-frames.png", 0), "facing": 1}, "emptySprite": {"pose": ("default-ui-heart-frames.png", 1), "facing": 1}, "effect": "heal", "counter": False, "healAmount": 1},
     "character_5_drop": {"sprite": {"pose": ("icons.png", 0), "facing": 1}, "fullSprite": {"pose": ("icons.png", 0), "facing": 1}, "emptySprite": {"pose": ("default-ui-heart-frames.png", 1), "facing": 1}, "effect": "maxHealth", "counter": False},
     "character_6_drop": {"sprite": {"pose": ("default-ui-heart-frames.png", 0), "facing": 1}, "fullSprite": {"pose": ("default-ui-heart-frames.png", 0), "facing": 1}, "emptySprite": {"pose": ("default-ui-heart-frames.png", 1), "facing": 1}, "effect": "heal", "counter": False, "healAmount": 1},
+    "collectible_placeholder_tileset_20": {"sprite": {"pose": ("tileset.png", 20), "facing": 1}, "effect": "unlock", "counter": False, "unlocks": "wallJump"},
 }
 HAZARD_TYPES = {
     "placeholder_spikes": {"sprite": {"pose": ("tileset.png", 4), "facing": 1}, "damage": 1},
@@ -198,11 +208,11 @@ SIGN_TYPES = {
 }
 ENEMY_TYPES = {
     "character_1": {"poses": {"idle": {"pose": ("placeholder-characters.png", 3), "facing": 1}}, "speed": 0.4444444444444444, "behavior": "stationary", "maxHealth": 3, "projectile": "character_1_projectile", "noticeRange": 384, "contactDamage": 1, "bulletDistance": 384},
-    "character_3": {"poses": {"idle": {"pose": {"sheet": "placeholder-characters.png", "start": 5, "end": 6, "fps": 3}, "facing": 1}}, "speed": 0.4444444444444444, "behavior": "flyer", "maxHealth": 3, "projectile": "character_3_projectile", "contactDamage": 1},
     "character_2": {"poses": {"idle": {"pose": ("tileset.png", 11), "facing": 1}, "dropping": {"pose": ("tileset.png", 19), "facing": 1}}, "speed": 0.4444444444444444, "behavior": "dropper", "maxHealth": 1, "contactDamage": 1},
+    "character_3": {"poses": {"idle": {"pose": {"sheet": "placeholder-characters.png", "start": 5, "end": 6, "fps": 3}, "facing": 1}}, "speed": 0.4444444444444444, "behavior": "flyer", "maxHealth": 3, "projectile": "character_3_projectile", "contactDamage": 1},
     "placeholder_enemy": {"poses": {"idle": {"pose": ("placeholder-characters.png", 0), "facing": 1}, "run": {"pose": {"sheet": "placeholder-characters.png", "start": 0, "end": 1, "fps": 3}, "facing": 1}, "jumpUp": {"pose": ("placeholder-characters.png", 0), "facing": 1}, "jumpDown": {"pose": ("placeholder-characters.png", 1), "facing": 1}}, "displayName": "Placeholder enemy", "behavior": "jumper", "drop": "placeholder_enemy_drop", "speed": 0.4444444444444444, "maxHealth": 2, "dropChance": 40, "contactDamage": 1},
-    "character_5": {"poses": {"idle": {"pose": {"sheet": "theHoodedOne-Sheet.png", "start": 0, "end": 9, "fps": 8}, "facing": 1}, "attack": {"pose": {"sheet": "theHoodedOneAttack.png", "start": 1, "end": 4, "fps": 8}, "facing": 1}}, "drop": "character_5_drop", "speed": 0.4444444444444444, "behavior": "scripted", "maxHealth": 10, "projectile": "character_5_projectile", "contactDamage": 1, "dropSetsGlobal": "nextLevelable", "boss": True, "beatenSetsGlobal": "BossDead", "name": "The Hooded One"},
     "character_4": {"poses": {"idle": {"pose": ("placeholder-characters.png", 4), "facing": 1}}, "speed": 0.4444444444444444, "behavior": "stationary", "maxHealth": 3, "projectile": "character_4_projectile", "contactDamage": 1},
+    "character_5": {"poses": {"idle": {"pose": {"sheet": "theHoodedOne-Sheet.png", "start": 0, "end": 9, "fps": 8}, "facing": 1}, "attack": {"pose": {"sheet": "theHoodedOneAttack.png", "start": 1, "end": 4, "fps": 8}, "facing": 1}}, "boss": True, "drop": "character_5_drop", "speed": 0.4444444444444444, "behavior": "scripted", "maxHealth": 8, "projectile": "character_5_projectile", "contactDamage": 1, "dropSetsGlobal": "nextLevelable", "beatenSetsGlobal": "BossDead", "name": "The Hooded One"},
     "character_6": {"poses": {"run": {"pose": {"sheet": "heartEnemy.png", "start": 0, "end": 1, "fps": 2}, "facing": 1}, "idle": {"pose": {"sheet": "heartEnemy.png", "start": 0, "end": 1, "fps": 2}, "facing": 1}}, "drop": "character_6_drop", "speed": 0.8888888888888888, "behavior": "patrol", "maxHealth": 2, "projectile": "character_6_projectile", "noticeRange": 160, "contactDamage": 1, "bulletDistance": 80},
 }
 NPC_TYPES = {
@@ -292,8 +302,10 @@ PLATFORM_TYPES = {
     "decor_0": {"sprite": ("tileset.png", 0)},
     "decor_11": {"sprite": ("tileset.png", 11)},
     "placeholder_spring": {"sprite": {"pose": ("tileset.png", 2), "facing": 1}, "pressFrames": 8, "isLauncher": True, "pressedSprite": {"pose": ("tileset.png", 3), "facing": 1}},
+    "placeholder_spring_pressed": {"sprite": {"pose": ("tileset.png", 2), "facing": 1}, "pressFrames": 8, "isLauncher": True, "pressedSprite": {"pose": ("tileset.png", 3), "facing": 1}},
+    "platform_placeholder_art_tileset_0": {"sprite": ("tileset.png", 0)},
 }
-DECOR_TYPES = {
+SCENERY_TYPES = {
     "decor_9": {"sprite": ("tileset.png", 9)},
     "decor_12": {"sprite": ("tileset.png", 12)},
 }
@@ -302,6 +314,7 @@ DECOR_TYPES = {
 # get_global reject any name not listed here.
 GLOBALS = {
     "hasKey": {"type": "bool", "default": False},
+    "BossDead": {"type": "bool", "default": False},
     "SWITCH_1": {"type": "bool", "default": False},
     "SWITCH_2": {"type": "bool", "default": False},
     "SWITCH_3": {"type": "bool", "default": False},
@@ -315,12 +328,14 @@ GLOBALS = {
     "SWITCH_10": {"type": "bool", "default": False},
     "SWITCH_11": {"type": "bool", "default": False},
     "SWITCH_12": {"type": "bool", "default": False},
+    "lvl27Wall": {"type": "bool", "default": False},
     "towerKEY1": {"type": "bool", "default": False},
     "towerKEY2": {"type": "bool", "default": False},
     "towerKEY3": {"type": "bool", "default": False},
     "towerKEY4": {"type": "bool", "default": False},
     "towerKEY5": {"type": "bool", "default": False},
     "towerKEY6": {"type": "bool", "default": False},
+    "GetWallJump": {"type": "bool", "default": False},
     "SwordSwitch": {"type": "bool", "default": False},
     "TOWERunlock": {"type": "bool", "default": False},
     "BossDefeated": {"type": "bool", "default": False},
@@ -330,13 +345,18 @@ GLOBALS = {
     "towerSWITCH2": {"type": "bool", "default": False},
     "towerSWITCH3": {"type": "bool", "default": False},
     "towerSWITCH4": {"type": "bool", "default": False},
+    "AfterTowerKey": {"type": "bool", "default": False},
     "Puzzle2Switch": {"type": "bool", "default": False},
     "nextLevelable": {"type": "bool", "default": False},
+    "AfterTowerExit": {"type": "bool", "default": False},
     "SectionOneUnlock": {"type": "bool", "default": False},
+    "ChimneyExitUnlock": {"type": "bool", "default": False},
     "switchDOESnothing": {"type": "bool", "default": False},
     "Puzzle2SwitchUnlock": {"type": "bool", "default": False},
     "interactSwitch_DROP": {"type": "bool", "default": False},
     "SwordSwitchActivated": {"type": "bool", "default": False},
     "thisANDtowerSWITCH2doesNOTHING": {"type": "bool", "default": False},
-    "BossDead": {"type": "bool", "default": False},
 }
+
+# Cheat codes - typing a code's keys in order runs its effects.
+CHEAT_CODES = [{"name": "Sword", "keys": ["arrowup", "arrowup", "arrowdown", "arrowdown", "arrowleft", "arrowright", "arrowleft", "arrowright", "b", "a"], "effects": [{"kind": "ability", "ability": "melee"}]}, {"name": "Extra Health", "keys": ["w", "a", "s", "d", "w", "a", "s", "d", "w", "w"], "effects": [{"kind": "maxHealth", "amount": 1}]}, {"name": "Wall Jump", "keys": ["a", "a", "d", "w", "d", "w"], "effects": [{"kind": "ability", "ability": "wallJump"}]}, {"name": "HACKS", "keys": ["h", "e", "i", "s", "h", "a", "c", "k", "i", "n", "g", "y", "i", "p", "e", "e"], "effects": [{"kind": "ability", "ability": "airJump"}, {"kind": "refillHealth"}, {"kind": "maxHealth", "amount": 10}, {"kind": "ability", "ability": "wallJump"}]}]

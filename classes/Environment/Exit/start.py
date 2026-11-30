@@ -1,2 +1,2 @@
-self.z = 5
+self.z = 3
 self.region = None

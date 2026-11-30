@@ -172,7 +172,7 @@ _CATEGORY_CATALOGS = {
     'barrier': 'BARRIER_TYPES',
     'switch': 'SWITCH_TYPES',
     'hazard': 'HAZARD_TYPES',
-    'decor': 'DECOR_TYPES',
+    'scenery': 'SCENERY_TYPES',
     'climbable': 'CLIMBABLE_TYPES',
     'enemy': 'ENEMY_TYPES',
     'npc': 'NPC_TYPES',
@@ -243,7 +243,7 @@ def hide_object(obj):
 def show_object(obj):
     _require_live_handle(obj, 'show_object')
     _reject_player_handle(obj, 'show_object')
-    obj.visible = True
+    obj.visible = not getattr(obj, 'collisionProxy', False)
     for piece in _composite_pieces(obj):
         piece.visible = not getattr(piece, 'collisionProxy', False)
     region = getattr(obj, 'region', None)

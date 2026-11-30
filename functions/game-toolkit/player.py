@@ -156,30 +156,66 @@ def _stands_on_safe_ground(player, solids):
 
 
 def _fall_to_safe_ground(player):
-    # A fall costs one heart and puts the player back on the last still,
-    # hazard-free ground they stood on in this room. Falling with the last
-    # heart, or before standing anywhere, restarts the room like any death.
-    if player.health <= 1 or player.safeGround is None:
+    # Costs a heart and returns to the last safe ground; the last heart, or no safe ground yet, restarts the room.
+    if _cheat_on('invincible') and player.safeGround is None:
+        # Can't be hurt: back to where the player came into the room, without a restart.
+        _end_dash(player)
+        player.x, player.y = game.spawnCheckpoint
+        player.dx = 0
+        player.dy = 0
+        player.moveLocked = True
+        return
+    if player.safeGround is None or (player.health <= 1 and not _cheat_on('invincible')):
         _respawn_player()
         return
-    player.health -= 1
     _end_dash(player)
-    _cancel_heal(player)
     player.x, player.y = player.safeGround
     player.dx = 0
     player.dy = 0
     player.moveLocked = True
+    if _cheat_on('invincible'):
+        return
+    player.health -= 1
+    _cancel_heal(player)
     _flash_player_hurt(player)
     _play_sound('hurt')
     _add_camera_shake()
     _dispatch('playerHit', player, 1)
 
 
+# Floors and ceilings the hitbox overlaps by no more than this aren't walls.
+KNOCKBACK_WALL_OVERLAP = 2
+
+
+def _knock_player_back(player, direction):
+    # Walls are found by their near edge, not their centre, since merged ground can be very wide.
+    half = get_width(player.hitbox) / 2
+    leading = player.x + direction * half
+    player.x += direction * player.knockbackX
+    player.hitbox.x = player.x
+    player.hitbox.y = player.y + player.hitboxOffsetY
+    halfHeight = get_height(player.hitbox) / 2
+    for solid in _live_solids(player.hitbox, edges=True):
+        solidHalfHeight = abs(get_height(solid)) / 2
+        overlap = min(player.hitbox.y + halfHeight, solid.y + solidHalfHeight) - max(player.hitbox.y - halfHeight, solid.y - solidHalfHeight)
+        if overlap <= KNOCKBACK_WALL_OVERLAP:
+            continue
+        near = solid.x - direction * abs(get_width(solid)) / 2
+        # A wall the player is pressed against (overlapping it by a pixel or two) is still in the way.
+        if (near - leading) * direction < -KNOCKBACK_WALL_OVERLAP:
+            continue
+        if direction > 0:
+            player.x = min(player.x, near - half)
+        else:
+            player.x = max(player.x, near + half)
+    player.hitbox.x = player.x
+
+
 def _damage_player(amount, source=None):
     # source, if given, is the enemy/hazard that hit the player - used to
     # point knockback away from it.
     player = game.player
-    if player.invulnerable > 0 or player.frozen:
+    if player.invulnerable > 0 or player.frozen or _cheat_on('invincible'):
         return
     player.health -= amount
     _end_dash(player)
@@ -191,7 +227,7 @@ def _damage_player(amount, source=None):
     _flash_player_hurt(player)
     if source is not None:
         direction = 1 if player.x >= source.x else -1
-        player.x += direction * player.knockbackX
+        _knock_player_back(player, direction)
         player.dy = player.knockbackY
     if player.health > 0:
         _play_sound('hurt')

@@ -127,7 +127,8 @@ def _handle_enemy_contact(enemy, player, contactFeet):
     if getattr(enemy, '_destroyed', False) or enemy.dying:
         return None
     if contactFeet < enemy.hitbox.y or COMBAT_CONFIG['stomp'] != 1:
-        if not _dash_protects(player):
+        # contactDamage 0: touching this enemy is harmless (no knockback or hurt flash either).
+        if enemy.contactDamage > 0 and not _dash_protects(player):
             _damage_player(enemy.contactDamage, enemy)
         return None
     if player.dy > 0:
@@ -165,6 +166,9 @@ def _ceiling_above(enemy, previous_top):
 
 # Collision boxes lose 1 px a side, so a standing enemy probes this far into the floor, and a solid this far above its feet is floor.
 ENEMY_GROUND_PROBE = 3
+# Enemies wake within half a screen of the view and sleep a few cells further out.
+ENEMY_WAKE_SCREENS = 0.5
+ENEMY_SLEEP_MARGIN_CELLS = 4
 GROUND_BEHAVIORS = ('patrol', 'jumper', 'scripted')
 KNOCKBACK_BEHAVIORS = GROUND_BEHAVIORS + ('flyer',)
 
@@ -343,6 +347,29 @@ def _step_dying(enemy):
         _drop_pickup(enemy)
     if enemy.hitFlashTimer <= 0:
         destroy_object(enemy)
+
+
+def _enemy_asleep(enemy):
+    # Bosses, scripted, dying and just-hit enemies never sleep; walkers and hoppers sleep only on still ground.
+    ground = enemy.groundSolid
+    on_still_ground = not enemy.airborne and ground is not None and not ground._destroyed and not getattr(ground, 'moving', False)
+    hit = enemy.invulnerable > 0 or enemy.hitFilterId is not None
+    if enemy.dying or hit or enemy.isBoss or enemy.behavior == 'scripted' or (enemy.behavior in GROUND_BEHAVIORS and not on_still_ground):
+        enemy.asleep = False
+        return False
+    viewport = ENGINE_DEFAULTS['viewport']
+    outside_x = abs(enemy.x - camera_x()) - viewport['width'] / 2
+    outside_y = abs(enemy.y - camera_y()) - viewport['height'] / 2
+    # A shooter stays awake as far out as it can notice the player.
+    reach = getattr(enemy, 'noticeRange', 0) if enemy.projectile is not None else 0
+    wake_x = max(viewport['width'] * ENEMY_WAKE_SCREENS, reach)
+    wake_y = max(viewport['height'] * ENEMY_WAKE_SCREENS, reach / 2)
+    margin = ENEMY_SLEEP_MARGIN_CELLS * CELL
+    if outside_x < wake_x and outside_y < wake_y:
+        enemy.asleep = False
+    elif outside_x > wake_x + margin or outside_y > wake_y + margin:
+        enemy.asleep = True
+    return enemy.asleep
 
 
 def _step_enemy(enemy):
@@ -587,8 +614,8 @@ def add_enemy(*, at, type=None, id=None, patrol_range=None, facing=1, anchor='ce
         patrol_range = ENEMY_DEFAULTS['patrolRange']
     if isinstance(patrol_range, bool) or not isinstance(patrol_range, (int, float)) or patrol_range < 0:
         raise ValueError('add_enemy needs patrol_range to be a finite nonnegative number.')
-    if shoot_interval is not None and (not _finite_number(shoot_interval) or shoot_interval <= 0):
-        raise ValueError(f'add_enemy needs shoot_interval to be a number of frames above 0, not {shoot_interval!r}.')
+    if shoot_interval is not None and (isinstance(shoot_interval, bool) or not isinstance(shoot_interval, int) or not 1 <= shoot_interval <= 3600):
+        raise ValueError(f'add_enemy needs shoot_interval to be a whole number of frames from 1 to 3600, not {shoot_interval!r}.')
     cfg = _require_type(ENEMY_TYPES, type, 'add_enemy')
     behavior = cfg['behavior']
     if behavior not in ENEMY_BEHAVIORS:
@@ -623,7 +650,7 @@ def add_enemy(*, at, type=None, id=None, patrol_range=None, facing=1, anchor='ce
         if _global_type(e.beatenSetsGlobal) != 'bool':
             raise ValueError(f"Enemy type {type!r} sets {e.beatenSetsGlobal!r} when beaten, which is type {_global_type(e.beatenSetsGlobal)!r}; it must be a boolean global.")
     e.shootInterval = PROJECTILE_CONFIG['enemyFireInterval'] if shoot_interval is None else shoot_interval
-    e.fireTimer = e.shootInterval
+    e.fireTimer = min(e.shootInterval, PROJECTILE_CONFIG['enemyFireInterval'])
     e.stillPose = _resolve_pose(poses, 'idle')
     for key, value in ENEMY_BEHAVIORS.get(behavior, {}).items():
         setattr(e, key, value)

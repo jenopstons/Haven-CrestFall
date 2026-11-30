@@ -7,6 +7,8 @@ if getattr(game, 'finished', False) and not self.dying:
     self.visible = True
     _freeze_for_win(self)
     return
+if _enemy_asleep(self):
+    return
 _update_enemy_hit_effects(self)
 if self.behavior == 'jumper':
     _unsquash_jumper(self)

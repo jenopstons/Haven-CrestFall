@@ -11,7 +11,7 @@ self.message.valign = 'middle'
 self.message.color = '#ffffff'
 self.message.font_family = "VT323"
 
-creditStr = "Crestfall: \nDev - Liam M \nDev - Toby W \nSong - Arthur DA"
+creditStr = "Crestfall: \nDev - Liam M \nDev - Toby W \nSong - Arthur DA "
 self.credit = text(creditStr)
 self.credit.fontSizw = 12
 self.credit.color = "white"

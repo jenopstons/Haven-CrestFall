@@ -10,8 +10,8 @@ self.climbStillPose = _load_pose(_resolve_pose(poses, 'climb'), fps=0)
 # Frozen copy of idle, used for the finished-game freeze.
 self.frozenPose = _load_pose(_resolve_pose(poses, 'idle'), fps=0)
 _apply_pose(self, self.idlePose)
-# Above Exit's z (5) so the player draws in front of exits.
-self.z = 6
+# Above Exit's z (3) so the player draws in front of exits.
+self.z = 10
 self.hitbox = PlayerHitbox()
 self.hitbox.z = self.z + 1
 # Sized from the actual idle sprite, not a hardcoded pixel count, so any
@@ -23,8 +23,7 @@ self.hitboxOffsetY = -(get_height(self) - get_height(self.hitbox)) / 2
 
 self.accel = PLAYER_CONFIG['accel']
 self.decel = PLAYER_CONFIG['decel']
-self.maxSpeed = PLAYER_CONFIG['maxSpeed']
-self.jumpSpeed = PLAYER_CONFIG['jumpSpeed']
+_apply_cheat_stats(self)
 self.fallMult = PLAYER_CONFIG['fallMult']
 self.gravity = PLAYER_CONFIG['gravity']
 self.jumpCut = PLAYER_CONFIG['jumpCut']
@@ -84,6 +83,10 @@ self.wallKickTimer = 0
 # whether this frame's jump let go of a ladder.
 self.climbing = False
 self.climbableBelow = None
+self.oneWayBelow = None
+# The top of the one-way platforms the player is dropping through, until they've fallen clear of them.
+self.dropThroughTop = None
+self.dropThroughBottom = None
 self.climbRegrabTimer = 0
 self.climbJumped = False
 self.shootCooldown = 0

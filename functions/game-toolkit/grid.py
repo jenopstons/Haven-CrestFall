@@ -8,11 +8,49 @@ def _add_boundary_wall(x, y, width, height):
     wall = EdgeWall()
     _apply_pose(wall, _load_pose('pixel.png'))
     wall.visible = False
+    wall.collisionProxy = True
     wall.scaleX = width
     wall.scaleY = height
     wall.x = x
     wall.y = y
     return wall
+
+
+def _add_map_collider(x, y, width, height):
+    # An invisible solid covering a rectangle of baked ground cells.
+    solid = Platform()
+    _apply_pose(solid, _load_pose('pixel.png'))
+    solid.visible = False
+    solid.collisionProxy = True
+    solid.scaleX = width
+    solid.scaleY = height
+    solid.x = x
+    solid.y = y
+    solid.launchSpeed = None
+    return solid
+
+
+def _baked_box_centre(box, rows, origin):
+    # The world centre of a (row, col, height, width) box of cells; (row, col) is its top-left cell.
+    row, col, height, width = box
+    x, y = _cell_center(row, col, rows)
+    return (x - origin[0] + (width - 1) * CELL / 2, y - origin[1] - (height - 1) * CELL / 2)
+
+
+def _build_baked(baked, rows, origin_x, origin_y, layer):
+    # Map tiles that never change: drawn as a few large images, with their solid cells as invisible rectangles.
+    for file, layer_idx, row, col, height, width, ground in baked['images']:
+        image = Scenery()
+        _apply_pose(image, _load_pose(file))
+        image.x, image.y = _baked_box_centre((row, col, height, width), rows, (origin_x, origin_y))
+        if ground:
+            # Ground draws a step behind scenery.
+            image.z = 0
+        image.alpha = layer['alpha'](layer_idx)
+        _apply_map_layer_z(image, layer_idx, layer['names'], layer['preserve_z_order'], layer['count'])
+    for row, col, height, width in baked['solids']:
+        x, y = _baked_box_centre((row, col, height, width), rows, (origin_x, origin_y))
+        _add_map_collider(x, y, width * CELL, height * CELL)
 
 
 def _place(category, type, x, y):
@@ -27,8 +65,8 @@ def _place(category, type, x, y):
         return add_hazard(at=at, type=type)
     if category == 'collectible':
         return add_collectible(at=at, type=type)
-    if category == 'decor':
-        return add_decor(at=at, type=type)
+    if category == 'scenery':
+        return add_scenery(at=at, type=type)
     if category == 'climbable':
         return add_climbable(at=at, type=type)
     if category == 'enemy':
@@ -37,7 +75,7 @@ def _place(category, type, x, y):
         return add_exit(at=at, type=type)
     raise ValueError(
         f"Unknown placement category {category!r} - expected one of "
-        "'platform', 'hazard', 'collectible', 'decor', 'climbable', 'enemy', 'exit'."
+        "'platform', 'hazard', 'collectible', 'scenery', 'climbable', 'enemy', 'exit'."
     )
 
 
@@ -45,13 +83,13 @@ def _place(category, type, x, y):
 # factory it dispatches to, so a field the factory accepts can't silently
 # vanish here, and a typo'd/unsupported field is caught instead of being
 # dropped on the floor. The category-to-factory mapping is literal, per the
-# implementation spec: platform, wall, collectible, decor, climbable, key, barrier,
+# implementation spec: platform, wall, collectible, scenery, climbable, key, barrier,
 # switch, hazard, enemy, npc, sign, exit.
 OBJECT_SPEC_KEYS = {
     'platform': {'category', 'at', 'type', 'launch_speed'},
     'wall': {'category', 'at', 'type'},
     'collectible': {'category', 'at', 'type', 'sets_global', 'id', 'remember_as'},
-    'decor': {'category', 'at', 'type', 'id'},
+    'scenery': {'category', 'at', 'type', 'id'},
     'climbable': {'category', 'at', 'type', 'id'},
     'key': {'category', 'at', 'type', 'sets_global', 'id', 'remember_as'},
     'barrier': {'category', 'at', 'type', 'requires', 'id', 'remember_as'},
@@ -76,7 +114,7 @@ for _keys in OBJECT_SPEC_KEYS.values():
 
 OBJECT_SPEC_REQUIRED = {
     'platform': ('at', 'type'), 'wall': ('at', 'type'),
-    'collectible': ('at', 'type'), 'decor': ('at', 'type'), 'climbable': ('at', 'type'),
+    'collectible': ('at', 'type'), 'scenery': ('at', 'type'), 'climbable': ('at', 'type'),
     'key': ('at', 'type', 'sets_global'), 'barrier': ('at', 'type', 'requires'),
     'switch': ('at', 'type', 'sets_global'), 'hazard': ('at', 'type'),
     'enemy': ('at', 'type'), 'npc': ('at', 'type', 'lines'),
@@ -132,8 +170,8 @@ def _dispatch_object(spec):
     if category == 'collectible':
         return add_collectible(at=at, type=type_, sets_global=spec.get('sets_global'),
                                 id=spec.get('id'), remember_as=spec.get('remember_as'))
-    if category == 'decor':
-        return add_decor(at=at, type=type_, id=spec.get('id'))
+    if category == 'scenery':
+        return add_scenery(at=at, type=type_, id=spec.get('id'))
     if category == 'climbable':
         return add_climbable(at=at, type=type_, id=spec.get('id'))
     if category == 'key':
@@ -245,10 +283,29 @@ def _apply_map_layer_z(obj, layer_idx, layer_names, preserve_z_order, layer_coun
     obj.z += layer_bump
 
 
+def _face_terrain(plat, facing):
+    # A launcher always pushes up, so it keeps its art the normal way round.
+    if facing is None or plat.launchSpeed is not None:
+        return
+    if facing['turn'] not in (90, 270):
+        _apply_facing(plat, facing)
+        return
+    # A turned solid collides as if unturned, so its art is drawn turned on a piece of its own that follows it.
+    art = TurnedTileArt()
+    _apply_pose(art, plat.springIdlePose)
+    art.x, art.y, art.z, art.alpha = plat.x, plat.y, plat.z, plat.alpha
+    art.scaleX = plat.scaleX
+    _apply_facing(art, facing)
+    art.owner = plat
+    plat.collisionProxy = True
+    plat.visible = False
+    plat.parts = [art]
+
+
 def _build_terrain(terrain_cells, rows, origin_x, origin_y, layer_alpha, layer_names, preserve_z_order, layer_count):
     game.suppressGroundTracking = True
     tile_size = None
-    for (row, col), type_name, layer_idx in terrain_cells:
+    for (row, col), type_name, layer_idx, facing in terrain_cells:
         x, y = _cell_center(row, col, rows)
         x -= origin_x
         y -= origin_y
@@ -256,6 +313,7 @@ def _build_terrain(terrain_cells, rows, origin_x, origin_y, layer_alpha, layer_n
         assert obj is not None
         obj.alpha = layer_alpha(layer_idx)
         _apply_map_layer_z(obj, layer_idx, layer_names, preserve_z_order, layer_count)
+        _face_terrain(obj, facing)
         measured = (get_width(obj), get_height(obj))
         if tile_size is None:
             tile_size = measured
@@ -274,7 +332,7 @@ def _build_terrain(terrain_cells, rows, origin_x, origin_y, layer_alpha, layer_n
 
 
 def _build_entities(entity_cells, rows, origin_x, origin_y, layer_alpha, layer_names, preserve_z_order, layer_count):
-    for (row, col), category, type_name, layer_idx in entity_cells:
+    for (row, col), category, type_name, layer_idx, facing in entity_cells:
         x, y = _cell_center(row, col, rows)
         x -= origin_x
         y -= origin_y
@@ -283,6 +341,7 @@ def _build_entities(entity_cells, rows, origin_x, origin_y, layer_alpha, layer_n
         # can never come back as an absent (None) pickup - unlike an
         # authored 'objects'/direct-call collectible, which can.
         assert obj is not None
+        _apply_facing(obj, facing)
         obj.alpha = layer_alpha(layer_idx)
         _apply_map_layer_z(obj, layer_idx, layer_names, preserve_z_order, layer_count)
 
@@ -298,6 +357,44 @@ def _layer_alpha_fn(layer_names, layer_opacity, layer_count):
             raise ValueError(f"Layer opacity for {name!r} must be a number from 0 to 1.")
         return alpha
     return layer_alpha
+
+
+# How far (in cells) an edge exit's strip reaches inside the room's edge.
+EDGE_EXIT_DEPTH = 0.25
+
+
+def _add_edge_exit(spec, size, extent):
+    # A strip just inside the edge; side walls stay, so unmet requirements block there like a locked door.
+    rows, cols = size
+    left, right, bottom, top = extent
+    side, first, last = spec['side'], spec['first'], spec['last']
+    if last >= (rows if side in ('left', 'right') else cols):
+        raise ValueError(f"An edge exit on the {side} edge reaches past the room's last {'row' if side in ('left', 'right') else 'column'}.")
+    depth = CELL * EDGE_EXIT_DEPTH
+    if side in ('left', 'right'):
+        low, high = top - (last + 1) * CELL, top - first * CELL
+        x = left + depth / 2 if side == 'left' else right - depth / 2
+        y, width, height = (low + high) / 2, depth, high - low
+    else:
+        low, high = left + first * CELL, left + (last + 1) * CELL
+        y = top - depth / 2 if side == 'top' else bottom + depth / 2
+        x, width, height = (low + high) / 2, high - low, depth
+    requires = spec.get('requires')
+    _validate_requires(requires, 'An edge exit')
+    to_room, to_location = _exit_destination(spec.get('destination'))
+    if to_room is not None:
+        _require_destination(game.room, to_room, to_location)
+    region = _new_exit_region(requires, spec.get('success_text'), spec.get('fail_text'), to_room, to_location, False)
+    trigger = Exit()
+    _apply_pose(trigger, _load_pose('pixel.png'))
+    trigger.visible = False
+    trigger.scaleX = width
+    trigger.scaleY = height
+    trigger.x = x
+    trigger.y = y
+    trigger.region = region
+    region['triggers'].append(trigger)
+    return trigger
 
 
 def _apply_camera_and_boundary(camera, boundary, left, right, bottom, top):
@@ -356,6 +453,12 @@ def build_tilemap():
     layer_alpha = _layer_alpha_fn(normalized['layer_names'], normalized['layer_opacity'], layer_count)
 
     if has_grid:
+        # Baked images first: objects at the same depth draw in the order they're made.
+        if normalized['baked'] is not None:
+            _build_baked(normalized['baked'], rows, origin_x, origin_y, {
+                'names': normalized['layer_names'], 'count': layer_count, 'alpha': layer_alpha,
+                'preserve_z_order': normalized['preserve_z_order'],
+            })
         _build_terrain(terrain_cells, rows, origin_x, origin_y, layer_alpha, normalized['layer_names'], normalized['preserve_z_order'], layer_count)
         _build_entities(entity_cells, rows, origin_x, origin_y, layer_alpha, normalized['layer_names'], normalized['preserve_z_order'], layer_count)
 
@@ -406,6 +509,8 @@ def build_tilemap():
 
     if left is not None:
         _apply_camera_and_boundary(normalized['camera'], normalized['boundary'], left, right, bottom, top)
+        for spec in normalized['edge_exits']:
+            _add_edge_exit(spec, (rows, cols), (left, right, bottom, top))
         if not has_grid:
             # Grid rooms already tracked their own extent bottom in
             # _build_terrain; a world room's explicit bounds establishes the
