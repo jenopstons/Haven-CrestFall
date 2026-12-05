@@ -1,4 +1,4 @@
-self.z = 8
+self.z = 13
 self.direction = 'side'
 self.facing = 1
 self.hasArt = False

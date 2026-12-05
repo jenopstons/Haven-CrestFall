@@ -4,7 +4,7 @@
 
 
 def _requirement_met(requires):
-    return requires == '' or get_global(requires) is True
+    return not requires or get_global(requires) is True
 
 
 def _ability_active(name):

@@ -11,8 +11,7 @@ if self.frozen:
     cx += getattr(game, 'shakeX', 0)
     cy += getattr(game, 'shakeY', 0)
     set_camera(cx, cy)
-    game.bg.x = cx
-    game.bg.y = cy
+    _place_backgrounds(cx, cy)
     return
 if _step_hit_stop():
     return
@@ -245,8 +244,7 @@ cx, cy = _follow_player_camera(self.x, self.y)
 cx += getattr(game, 'shakeX', 0)
 cy += getattr(game, 'shakeY', 0)
 set_camera(cx, cy)
-game.bg.x = cx
-game.bg.y = cy
+_place_backgrounds(cx, cy)
 
 # Draw squashed or stretched with the feet where the hitbox's feet are.
 self.squashOffsetY = -get_height(self) * (1 - self.sqY) / 2

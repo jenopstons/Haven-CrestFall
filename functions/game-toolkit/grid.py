@@ -494,7 +494,7 @@ def build_tilemap():
 
     fall_margin = normalized['fall_margin']
     game.fallMarginOverride = fall_margin * CELL if fall_margin is not None else None
-    game.mapBackground = normalized['background']
+    game.mapBackgrounds = normalized['backgrounds']
 
     if has_grid:
         left = -origin_x - CELL / 2

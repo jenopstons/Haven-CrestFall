@@ -13,7 +13,7 @@ def _ground_ahead(enemy, direction, foot_y, reach=None):
     widened = abs(get_width(enemy.sensor)) - ENEMY_DEFAULTS['sensorSize']
     enemy.sensor.x = enemy.x + direction * (lead + widened / 2)
     enemy.sensor.y = foot_y - abs(get_height(enemy)) / 2 - enemy.senseDown
-    return _live_solid_at(enemy.sensor)
+    return _live_solid_at(enemy.sensor) or len(_top_one_ways(enemy.sensor)) > 0
 
 
 def _solid_kinds(edges):
@@ -28,6 +28,20 @@ def _solids_touching(obj, edges=False):
 
 def _live_solids(obj, edges=False):
     return [solid for solid in _solids_touching(obj, edges) if not solid._destroyed]
+
+
+def _top_one_ways(obj):
+    # The one-way tiles obj touches that top their column: only those are floors.
+    touching = [platform for platform in get_collision_list(obj, 'OneWay') if not platform._destroyed]
+    if not touching:
+        return []
+    every = _live_one_ways()
+    return [platform for platform in touching if _one_way_beside(platform, every, 1) is None]
+
+
+def _live_floors(obj):
+    # Solids plus one-way tops: what a ground enemy stands on, but not what blocks it sideways or from below.
+    return _live_solids(obj) + _top_one_ways(obj)
 
 
 def _live_solid_at(sensor, edges=False):
@@ -141,13 +155,13 @@ def _handle_enemy_contact(enemy, player, contactFeet):
 
 
 def _solid_top(solid):
-    return solid.y + get_height(solid) / 2
+    return solid.y + abs(get_height(solid)) / 2
 
 
-def _floor_below(enemy, previous_bottom, tolerance=None):
+def _floor_below(enemy, previous_bottom, tolerance=None, one_ways=True):
     # The solid with the highest top the enemy's hitbox now overlaps that was no more than `tolerance` above its feet.
     reach = ENEMY_GROUND_PROBE if tolerance is None else tolerance
-    floors = [solid for solid in _live_solids(enemy.hitbox) if _solid_top(solid) <= previous_bottom + reach]
+    floors = [solid for solid in (_live_floors(enemy.hitbox) if one_ways else _live_solids(enemy.hitbox)) if _solid_top(solid) <= previous_bottom + reach]
     return max(floors, key=_solid_top) if floors else None
 
 
@@ -306,8 +320,11 @@ def _fall_while_staggered(enemy):
 def _settle_on_floor(enemy):
     # A ground enemy placed overlapping a floor stands on top of the one under its middle, not a step beside it.
     _sync_enemy_hitbox(enemy)
-    floors = [solid for solid in _live_solids(enemy.hitbox)
-              if _solid_top(solid) <= enemy.hitbox.y + ENEMY_GROUND_PROBE and abs(solid.x - enemy.hitbox.x) <= abs(get_width(solid)) / 2]
+    feet = enemy.hitbox.y - abs(get_height(enemy.hitbox)) / 2
+    solids = [solid for solid in _live_solids(enemy.hitbox) if _solid_top(solid) <= enemy.hitbox.y + ENEMY_GROUND_PROBE]
+    # A one-way platform is a floor only where the enemy's feet are, never one it was placed standing under.
+    oneWays = [platform for platform in _top_one_ways(enemy.hitbox) if abs(_solid_top(platform) - feet) <= ENEMY_GROUND_PROBE]
+    floors = [floor for floor in solids + oneWays if abs(floor.x - enemy.hitbox.x) <= abs(get_width(floor)) / 2]
     if floors:
         _stand_on(enemy, max(floors, key=_solid_top))
 
@@ -447,7 +464,7 @@ def _dropper_step(enemy):
         enemy.dropDy = max(enemy.dropDy + enemy.fallGravity, enemy.maxFallSpeed)
         enemy.y += enemy.dropDy
         _sync_enemy_hitbox(enemy)
-        floor = _floor_below(enemy, previous_bottom)
+        floor = _floor_below(enemy, previous_bottom, one_ways=False)
         if floor is not None:
             _stand_on(enemy, floor)
             enemy.dropState = 'landed'
@@ -602,6 +619,28 @@ def add_npc(*, at, lines=None, type=None, id=None, anchor='center'):
     return n
 
 
+def _start_scripted_enemy(e, cfg):
+    # Runs a Scripted enemy's Start code, then stands it on the floor unless that code made it fly.
+    e.poseName = 'idle'
+    start = _enemy_script(e, 'start')
+    e.loopScript = _enemy_script(e, 'loop')
+    if start is not None:
+        maxHealth = e.maxHealth
+        start(e)
+        if e._destroyed:
+            return
+        _check_enemy_fields(e, 'Start')
+        if e.maxHealth == maxHealth:
+            e.maxHealth = e.health
+        _face_enemy_art(e)
+        _fit_enemy_hitbox(e, cfg.get('hitbox'))
+    if not e.flying:
+        _settle_on_floor(e)
+    e.spawnX = e.x
+    e.spawnY = e.y
+    e.lastGround = (e.x, e.y)
+
+
 def add_enemy(*, at, type=None, id=None, patrol_range=None, facing=1, anchor='center', shoot_interval=None):
     # type picks a whole enemy type - look, behavior, contactDamage,
     # maxHealth, and speed together, not independent choices.
@@ -681,24 +720,9 @@ def add_enemy(*, at, type=None, id=None, patrol_range=None, facing=1, anchor='ce
     if e.isBoss:
         _add_boss_bar(e)
     if behavior == 'scripted':
-        e.poseName = 'idle'
-        start = _enemy_script(e, 'start')
-        e.loopScript = _enemy_script(e, 'loop')
-        if start is not None:
-            maxHealth = e.maxHealth
-            start(e)
-            if e._destroyed:
-                return e
-            _check_enemy_fields(e, 'Start')
-            if e.maxHealth == maxHealth:
-                e.maxHealth = e.health
-            _face_enemy_art(e)
-            _fit_enemy_hitbox(e, cfg.get('hitbox'))
-            if not e.flying:
-                _settle_on_floor(e)
-            e.spawnX = e.x
-            e.spawnY = e.y
-            e.lastGround = (e.x, e.y)
+        _start_scripted_enemy(e, cfg)
+        if e._destroyed:
+            return e
     e.home = (e.x, e.y)
     return e
 
@@ -721,6 +745,12 @@ def _check_enemy_fields(enemy, phase):
             raise ValueError(f"In {ENEMY_SCRIPTS[enemy.typeName]['label']}'s {phase} code: self.{name} needs to be a number, not {value!r}.")
     if not isinstance(enemy.flying, bool):
         raise ValueError(f"In {ENEMY_SCRIPTS[enemy.typeName]['label']}'s {phase} code: self.flying needs to be True or False, not {enemy.flying!r}.")
+    if not isinstance(enemy.invincible, bool):
+        raise ValueError(f"In {ENEMY_SCRIPTS[enemy.typeName]['label']}'s {phase} code: self.invincible needs to be True or False, not {enemy.invincible!r}.")
+    for name in ('hopGravity', 'maxFallSpeed'):
+        value = getattr(enemy, name)
+        if not _finite_number(value) or value >= 0:
+            raise ValueError(f"In {ENEMY_SCRIPTS[enemy.typeName]['label']}'s {phase} code: self.{name} needs to be a number below 0 (down is negative), not {value!r}.")
 
 
 def _scripted_step(enemy):
@@ -766,7 +796,7 @@ def _stop_at_floor(enemy, startY):
         return
     _sync_enemy_hitbox(enemy)
     feet = enemy.hitbox.y - abs(get_height(enemy.hitbox)) / 2
-    floor = _floor_below(enemy, feet + startY - enemy.y, 0)
+    floor = _floor_below(enemy, feet + startY - enemy.y, 0, one_ways=not enemy.flying)
     if floor is not None:
         _stand_on(enemy, floor)
 

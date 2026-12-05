@@ -224,7 +224,7 @@ def add_barrier(*, at, requires=None, type=None, id=None, remember_as=None):
         piece.tileSprite = _tile_identity(part['sprite'])
         piece.x = x + part['col_offset'] * step_w
         piece.y = y - part['row_offset'] * step_h
-        piece.z = 2
+        piece.z = 4
         piece.barrier = b
         _clear_duplicate_tile(piece.x, piece.y, piece.tileSprite, exclude=piece)
         b.parts.append(piece)

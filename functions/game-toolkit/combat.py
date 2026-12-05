@@ -348,8 +348,12 @@ UNLOCKABLES = ('melee', 'upDown', 'shoot', 'dash', 'airJump', 'wallJump')
 
 
 def _unlocked(name):
-    # An ability that comes from a pickup is locked until collected; unlocks survive death.
-    return COMBAT_CONFIG[name + 'FromPickup'] != 1 or name in getattr(game, 'unlocked', []) or _cheat_on(name)
+    # Locked until its pickup is collected (unlocks survive death) and while its global is off.
+    if _cheat_on(name):
+        return True
+    if COMBAT_CONFIG[name + 'FromPickup'] == 1 and name not in getattr(game, 'unlocked', []):
+        return False
+    return _requirement_met(COMBAT_CONFIG[name + 'Requires'])
 
 
 def _max_health():
@@ -357,10 +361,15 @@ def _max_health():
 
 
 def _keep_after_death(collectible):
-    # Upgrades stay collected even when the player dies before leaving the room.
+    # Upgrades, and the global one sets, stay even when the player dies before leaving the room.
     persistentId = getattr(collectible, 'persistentId', None)
-    if persistentId is not None:
-        game.persistedCheckpoint.setdefault('collectedMapItems', set()).add(persistentId)
+    if persistentId is None:
+        return
+    game.persistedCheckpoint.setdefault('collectedMapItems', set()).add(persistentId)
+    if collectible.setsGlobal:
+        game.globalsCheckpoint[collectible.setsGlobal] = True
+    if collectible.counter:
+        game.counterCheckpoint = getattr(game, 'counterCheckpoint', 0) + 1
 
 
 def _refill_combat(player):

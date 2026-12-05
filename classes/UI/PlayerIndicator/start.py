@@ -2,5 +2,5 @@
 self.spec = None
 self.index = 0
 self.total = 1
-self.z = 7
+self.z = 12
 self.visible = False

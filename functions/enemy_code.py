@@ -73,6 +73,40 @@ def _studio_enemy_loop_0(self):
             self.state = 'fight'
             self.timer = 60
 
+def _studio_enemy_start_1(self):
+    pass
+
+    self.invincible = True
+    self.speed = PLAYER_CONFIG['maxSpeed']
+    self.hopGravity = PLAYER_CONFIG['gravity']
+    self.maxFallSpeed = PLAYER_CONFIG['terminalVel']
+
+def _studio_enemy_loop_1(self):
+    pass
+    left = any(key_is_pressed(key) for key in CONTROLS['moveLeft'])
+    right = any(key_is_pressed(key) for key in CONTROLS['moveRight'])
+    move = 0
+
+    if right:
+        move -= 1
+    if left:
+        move += 1
+
+    if move != 0:
+        self.dir = move
+        if not wall_ahead(self):
+            self.x += move * self.speed
+        set_pose(self, 'run')
+    else:
+        set_pose(self, 'idle')
+
+
+    if any(key_was_pressed(key) for key in CONTROLS['jump']) and not in_air(self):
+        jump(self, PLAYER_CONFIG['jumpSpeed'])
+    if in_air(self):
+        set_pose(self, 'jumpUp')
+
 ENEMY_SCRIPTS = {
     "character_5": {'label': "The Hooded One", 'start': _studio_enemy_start_0, 'loop': _studio_enemy_loop_0},
+    "character_7": {'label': "Mirror Knight", 'start': _studio_enemy_start_1, 'loop': _studio_enemy_loop_1},
 }

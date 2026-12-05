@@ -1,4 +1,4 @@
-self.z = 4
+self.z = 11
 self.dir = 1
 self.vx = 1
 self.vy = 0

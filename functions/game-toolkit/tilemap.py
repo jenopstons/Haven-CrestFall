@@ -6,7 +6,7 @@
 # the active pack instead (packs/platformer/python/functions/grid.py).
 
 _ROOM_FIELDS = {
-    'layers', 'legend', 'tile_size', 'locations', 'background', 'objects',
+    'layers', 'legend', 'tile_size', 'locations', 'background', 'backgrounds', 'objects',
     'origin', 'bounds', 'camera', 'boundary', 'fall_margin',
     'layer_names', 'layer_opacity', 'preserve_z_order', 'baked', 'edge_exits',
 }
@@ -100,8 +100,16 @@ def _normalize_room(level_data):
             raise ValueError(f"Map location {name!r} must be cell(row, col) or world(x, y).")
 
     background = level_data.get('background')
-    if background is None:
-        raise ValueError("Map option 'background' is required.")
+    backgrounds = level_data.get('backgrounds')
+    if 'background' in level_data and 'backgrounds' in level_data:
+        raise ValueError("Use map option 'background' for one background or 'backgrounds' for a list, not both.")
+    if backgrounds is not None:
+        if not isinstance(backgrounds, list) or not backgrounds or not all(isinstance(name, str) and name for name in backgrounds):
+            raise ValueError("Map option 'backgrounds' must be a list of background names, back to front.")
+    elif background is None:
+        raise ValueError("Map option 'background' (or 'backgrounds') is required.")
+    else:
+        backgrounds = [background]
 
     objects = level_data.get('objects', [])
     if not isinstance(objects, list):
@@ -165,7 +173,7 @@ def _normalize_room(level_data):
 
     return {
         'layers': layers, 'legend': legend, 'tile_size': tile_size,
-        'locations': locations, 'background': background, 'objects': objects,
+        'locations': locations, 'backgrounds': backgrounds, 'objects': objects,
         'origin': origin, 'bounds': bounds, 'camera': camera, 'boundary': boundary,
         'fall_margin': fall_margin, 'layer_names': layer_names,
         'layer_opacity': layer_opacity, 'preserve_z_order': preserve_z_order,
@@ -353,6 +361,12 @@ def _stop_room_music():
         stop_sound(current_music)
     game._studio_room_music = None
     game._studio_room_music_volume = 0
+    game._studio_room_music_file = None
+
+def _room_music_continues(name):
+    # The next room plays the song already playing, so it carries on instead of starting again.
+    music = globals().get('ROOM_MUSIC', {}).get(name)
+    return music is not None and getattr(game, '_studio_room_music', None) is not None and getattr(game, '_studio_room_music_file', None) == music['file']
 
 def _resume_room_music():
     current_music = getattr(game, '_studio_room_music', None)
@@ -365,8 +379,14 @@ def _start_room_music(name, preserve_current=False):
     if preserve_current:
         _resume_room_music()
         return
-    _stop_room_music()
     music = globals().get('ROOM_MUSIC', {}).get(name)
+    if _room_music_continues(name):
+        current_music = game._studio_room_music
+        _cancel_sound_fades(current_music)
+        fade_sound(current_music, game._studio_room_music_volume, music['volume'], 30)
+        game._studio_room_music_volume = music['volume']
+        return
+    _stop_room_music()
     if music is None:
         return
     game._studio_room_music = sound(music['file'])
@@ -374,6 +394,7 @@ def _start_room_music(name, preserve_current=False):
     loop_sound(game._studio_room_music)
     fade_sound(game._studio_room_music, 0, music['volume'], 30)
     game._studio_room_music_volume = music['volume']
+    game._studio_room_music_file = music['file']
 
 def _enter_room(name, location, preserve_music=False):
     # The only caller of set_room() - every room change routes through here
@@ -434,7 +455,7 @@ def go_to_room(room, location=None):
     if getattr(game, 'pendingTransition', False):
         return
     current_music = getattr(game, '_studio_room_music', None)
-    if current_music is not None:
+    if current_music is not None and not _room_music_continues(room):
         _cancel_sound_fades(current_music)
         fade_sound(current_music, getattr(game, '_studio_room_music_volume', 0), 0, 30)
     game.pendingTransition = True

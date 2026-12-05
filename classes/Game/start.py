@@ -5,6 +5,7 @@ game.globals = {}
 game._studio_sound_fades = []
 game._studio_room_music = None
 game._studio_room_music_volume = 0
+game._studio_room_music_file = None
 if GAME_MUSIC is not None:
     game._studio_game_music = sound(GAME_MUSIC['file'])
     set_volume(game._studio_game_music, GAME_MUSIC['volume'])

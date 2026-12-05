@@ -14,8 +14,10 @@ def _track_ground_extent(bottom_y):
 
 
 def _new_platform(x, y, type=None, launch_speed=None):
-    plat = Platform()
     cfg = _require_type(PLATFORM_TYPES, type, 'add_platform/add_wall')
+    if cfg.get('oneWay') and launch_speed is not None:
+        raise ValueError(f"Platform type {type!r} is one-way, so it can't take launch_speed.")
+    plat = OneWay() if cfg.get('oneWay') else Platform()
     _apply_pose(plat, _load_pose(cfg['sprite']))
     plat.scaleX = getattr(plat, 'artFacing', 1)
     plat.tileSprite = _tile_identity(cfg['sprite'])
@@ -23,7 +25,10 @@ def _new_platform(x, y, type=None, launch_speed=None):
     # strength lives on its type. `isLauncher` is a declared flag any pack's
     # launcher-flavored type can set, not a name match on one skin.
     plat.launchSpeed = launch_speed * UNIT if launch_speed is not None else cfg.get('launchSpeed')
-    if plat.launchSpeed is None and cfg.get('isLauncher'):
+    if cfg.get('oneWay'):
+        # One-way wins over launcher settings a type takes from its art.
+        plat.launchSpeed = None
+    elif plat.launchSpeed is None and cfg.get('isLauncher'):
         plat.launchSpeed = PLAYER_CONFIG['jumpSpeed'] * PLAYER_CONFIG['launchJumpMultiplier']
     plat.springIdlePose = _load_pose(cfg['sprite'])
     plat.springPressedPose = _load_pose(cfg.get('pressedSprite', cfg['sprite']))
@@ -32,6 +37,11 @@ def _new_platform(x, y, type=None, launch_speed=None):
     plat.y = y
     _track_ground_extent(plat.y - get_height(plat) / 2)
     _register_instance('platform', type, plat)
+    if cfg.get('oneWay'):
+        if getattr(game, 'oneWaysVisit', None) != game.visitToken:
+            game.oneWays = []
+            game.oneWaysVisit = game.visitToken
+        game.oneWays.append(plat)
     return plat
 
 
@@ -60,6 +70,11 @@ def add_platform_row(*, at, tiles=None, type=None):
     return result
 
 
+def _refuse_moving_one_way(type, what):
+    if type is not None and PLATFORM_TYPES.get(type, {}).get('oneWay'):
+        raise ValueError(f"{what}: one-way platforms can't move - use a platform type without 'oneWay' for a moving platform.")
+
+
 def _start_moving(plat, speed):
     plat.startX = plat.x
     plat.targetX = plat.x
@@ -76,6 +91,7 @@ def add_moving_platform(*, at, type=None, to=None, speed=0.5):
     x, y = _resolve_at(at)
     if to is None:
         raise ValueError('add_moving_platform needs to= - where it travels to.')
+    _refuse_moving_one_way(type, 'add_moving_platform')
     to_x, to_y = _resolve_at(to)
     plat = _start_moving(_new_platform(x, y, type), speed)
     if to_x != x and to_y == y:
@@ -97,6 +113,7 @@ def add_moving_platform_row(*, at, tiles=None, to=None, speed=0.5, type=None):
     x, y = _resolve_at(at)
     if tiles is None:
         raise ValueError('add_moving_platform_row needs tiles - how many tiles to place.')
+    _refuse_moving_one_way(type, 'add_moving_platform_row')
     if to is None:
         raise ValueError('add_moving_platform_row needs to= - where it travels to.')
     to_x, to_y = _resolve_at(to)
@@ -147,6 +164,8 @@ def add_moving_platform_group(*, at, parts=None, to=None, speed=0.5):
             seen_anchor = True
     if not seen_anchor:
         raise ValueError("add_moving_platform_group needs exactly one part at row_offset=0, col_offset=0.")
+    for part in parts:
+        _refuse_moving_one_way(part.get('type'), 'add_moving_platform_group')
     plats = []
     for part in parts:
         px = x + part.get('col_offset', 0) * CELL
@@ -166,8 +185,10 @@ def add_moving_platform_group(*, at, parts=None, to=None, speed=0.5):
 def _new_wall(x, y, type=None):
     # Same Platform class/collision tag as _new_platform - a wall is
     # mechanically identical to a floor, just oriented vertically.
-    wall = Platform()
     cfg = _require_type(PLATFORM_TYPES, type, 'add_platform/add_wall')
+    if cfg.get('oneWay'):
+        raise ValueError("add_wall needs a solid platform type - a one-way type is only solid from above, so use add_platform.")
+    wall = Platform()
     _apply_pose(wall, _load_pose(cfg['sprite']))
     wall.scaleX = getattr(wall, 'artFacing', 1)
     wall.tileSprite = _tile_identity(cfg['sprite'])

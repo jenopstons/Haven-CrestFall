@@ -1,4 +1,4 @@
-self.z = 3
+self.z = 7
 self.collected = False
 self.setsGlobal = None
 self.counter = True
